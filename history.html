@@ -1,0 +1,43 @@
+﻿<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>履歴 - 猫用品在庫管理</title>
+<style>
+body {font-family: system-ui; margin: 10px;}
+header{text-align:center;margin-bottom:10px;}
+table{width:100%;border-collapse:collapse;font-size:14px;}
+th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left;}
+th{background:#f0f0f0;}
+</style>
+</head>
+<body>
+<header>
+  <h2>増減履歴</h2>
+</header>
+
+<table>
+  <thead><tr><th>日付</th><th>商品名</th><th>操作</th><th>数量</th><th>担当者</th></tr></thead>
+  <tbody id="historyTable"></tbody>
+</table>
+
+<script>
+const GAS_BASE = 'https://script.google.com/macros/s/REPLACE_WITH_YOUR_DEPLOYED_WEBAPP_ID/exec';
+async function loadHistory() {
+  const res = await fetch(GAS_BASE + '?action=getHistory');
+  const json = await res.json();
+  const tbody = document.getElementById('historyTable');
+  tbody.innerHTML = '';
+  json.rows.slice().reverse().forEach(r => {
+    const tr = document.createElement('tr');
+    const d = new Date(r['日付']);
+    const dateStr = d.toLocaleDateString('ja-JP',{month:'2-digit',day:'2-digit'}) + ' ' + d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+    tr.innerHTML = `<td>${dateStr}</td><td>${r['商品名']}</td><td>${r['操作（追加／消費）']}</td><td>${r['数量']}</td><td>${r['担当者']}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+loadHistory();
+</script>
+</body>
+</html>

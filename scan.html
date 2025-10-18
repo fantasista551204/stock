@@ -1,0 +1,155 @@
+﻿<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>バーコードスキャン - 追加</title>
+  <script src="https://unpkg.com/@ericblade/quagga2/dist/quagga.js"></script>
+  <style>
+    body{font-family:system-ui, -apple-system,Segoe UI,Roboto;margin:12px}
+    #scanner{width:100%;max-width:640px;height:360px;border:1px solid #ccc;border-radius:8px;overflow:hidden;margin-bottom:12px}
+    .info{margin-bottom:12px}
+    label{display:block;margin-top:8px}
+    input,select{width:100%;padding:8px;margin-top:4px;border-radius:6px;border:1px solid #ddd}
+    button{padding:10px 14px;border-radius:8px;background:#1976d2;color:#fff;border:none;margin-top:10px}
+  </style>
+</head>
+<body>
+  <h2>JANバーコードスキャン（iPhone対応）</h2>
+  <div id="scanner"></div>
+  <div class="info">カメラを商品のバーコード（JAN）に向けてください。認識されると自動で処理します。</div>
+
+  <div id="result" style="display:none">
+    <p>検出JAN: <b id="detectedJan"></b></p>
+
+    <div id="existingBox" style="display:none">
+      <p>このJANは登録済みです。数量を入力して追加／消費してください。</p>
+      <label>増減数（- は消費）<input id="delta" type="number" value="1"></label>
+      <label>担当者<input id="operator" type="text" placeholder="名前"></label>
+      <button onclick="submitDelta()">在庫更新して履歴登録</button>
+    </div>
+
+    <div id="newBox" style="display:none">
+      <p>新規JANです。商品名・カテゴリを入力して登録してください。</p>
+      <label>商品名<input id="newName" type="text"></label>
+      <label>カテゴリ<select id="newCategory"></select></label>
+      <label>初期在庫<input id="newQty" type="number" value="1"></label>
+      <label>担当者<input id="newOperator" type="text"></label>
+      <button onclick="submitNew()">新規登録（在庫追加）</button>
+    </div>
+  </div>
+
+  <script>
+    // 設定: Webアプリ（GAS）の公開URL（?action=... を付ける）
+    const GAS_BASE = 'https://script.google.com/macros/s/REPLACE_WITH_YOUR_DEPLOYED_WEBAPP_ID/exec';
+
+    // start Quagga
+    function startScanner() {
+      if (!Quagga) {
+        alert('Quagga が読み込まれていません。');
+        return;
+      }
+      Quagga.init({
+        inputStream: {
+          name: 'Live',
+          type: 'LiveStream',
+          target: document.querySelector('#scanner'),
+          constraints: { facingMode: 'environment' }
+        },
+        decoder: { readers: ['ean_reader','ean_8_reader','upc_reader','upc_e_reader'] },
+        locate: true
+      }, function(err) {
+        if (err) {
+          console.error(err);
+          alert('カメラを開始できません: ' + err.message);
+          return;
+        }
+        Quagga.start();
+      });
+
+      let lastDetected = null;
+      Quagga.onDetected(data => {
+        const code = data.codeResult && data.codeResult.code;
+        if (!code) return;
+        if (code === lastDetected) return;
+        lastDetected = code;
+        onDetectedJan(code);
+      });
+    }
+
+    async function onDetectedJan(jan) {
+      document.getElementById('result').style.display = 'block';
+      document.getElementById('detectedJan').textContent = jan;
+      // check existing
+      try {
+        const res = await fetch(GAS_BASE + '?action=getItemByJan&jan=' + encodeURIComponent(jan));
+        const json = await res.json();
+        if (json.found) {
+          document.getElementById('existingBox').style.display = 'block';
+          document.getElementById('newBox').style.display = 'none';
+          // prefill operator etc if needed
+        } else {
+          document.getElementById('existingBox').style.display = 'none';
+          document.getElementById('newBox').style.display = 'block';
+          // load categories
+          loadCategories();
+          document.getElementById('newName').value = '';
+          document.getElementById('newQty').value = 1;
+        }
+      } catch (e) {
+        console.error(e);
+        alert('GAS と通信できません。デプロイ URL を確認してください。');
+      }
+    }
+
+    async function loadCategories() {
+      const sel = document.getElementById('newCategory');
+      sel.innerHTML = '<option>読み込み中...</option>';
+      const res = await fetch(GAS_BASE + '?action=getCategories');
+      const arr = await res.json();
+      sel.innerHTML = '';
+      arr.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        sel.appendChild(opt);
+      });
+    }
+
+    async function submitDelta() {
+      const jan = document.getElementById('detectedJan').textContent;
+      const delta = Number(document.getElementById('delta').value);
+      const operator = document.getElementById('operator').value;
+      const body = { jan, delta, operator };
+      const res = await fetch(GAS_BASE + '?action=updateStock', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(body)
+      });
+      const json = await res.json();
+      alert('更新完了');
+    }
+
+    async function submitNew() {
+      const jan = document.getElementById('detectedJan').textContent;
+      const name = document.getElementById('newName').value;
+      const category = document.getElementById('newCategory').value;
+      const qty = Number(document.getElementById('newQty').value) || 0;
+      const operator = document.getElementById('newOperator').value;
+      const body = { jan, name, category, delta: qty, operator };
+      const res = await fetch(GAS_BASE + '?action=updateStock', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(body)
+      });
+      const json = await res.json();
+      alert('登録完了');
+    }
+
+    // Start on load
+    window.addEventListener('load', () => {
+      startScanner();
+    });
+  </script>
+</body>
+</html>

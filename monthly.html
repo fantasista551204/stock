@@ -1,0 +1,46 @@
+﻿<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>月別消費集計</title>
+<script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+<style>
+body{font-family:system-ui;margin:10px;}
+#chart{width:100%;height:400px;}
+</style>
+</head>
+<body>
+<h2>月別消費集計</h2>
+<div id="chart"></div>
+
+<script>
+const GAS_BASE = 'https://script.google.com/macros/s/REPLACE_WITH_YOUR_DEPLOYED_WEBAPP_ID/exec';
+
+async function loadData() {
+  const res = await fetch(GAS_BASE + '?action=getMonthlyStats');
+  const json = await res.json();
+  // transform for chart: [month, total]
+  const dataArr = [['月', '消費合計']];
+  Object.keys(json).sort().forEach(month => {
+    let sum = 0;
+    Object.values(json[month]).forEach(v => sum += v);
+    dataArr.push([month, sum]);
+  });
+  drawChart(dataArr);
+}
+
+function drawChart(dataArr) {
+  google.charts.load('current', {'packages':['corechart']});
+  google.charts.setOnLoadCallback(() => {
+    const data = google.visualization.arrayToDataTable(dataArr);
+    const options = {title:'月別消費数',legend:{position:'none'},vAxis:{minValue:0}};
+    const chart = new google.visualization.ColumnChart(document.getElementById('chart'));
+    chart.draw(data, options);
+  });
+}
+
+loadData();
+</script>
+</body>
+</html>
